@@ -66,21 +66,81 @@ cmd_list() {
     tree --noreport "$SECRETS_DIR" | sed 's/\.age$//'
 }
 
-cmd_rm() {
+cmd_rm() (
     local name="$1"
     if [[ -z "$name" ]]; then
         usage >&2
         return 1
     fi
-    local secret_path="${SECRETS_DIR}/${name}.age"
 
-    if [[ ! -f "$secret_path" ]]; then
+    local path="$name" directory_only=false component answer
+    if [[ "$path" == /* || "/$path/" == */../* || -L "$SECRETS_DIR" ]]; then
+        printf 'Error: invalid deletion path: %s\n' "$name" >&2
+        return 1
+    fi
+    while [[ "$path" == */ ]]; do
+        directory_only=true
+        path="${path%/}"
+    done
+
+    unset CDPATH
+    if [[ ! -d "$SECRETS_DIR" ]]; then
+        echo "Error: ${name} not found" >&2
+        return 1
+    fi
+    cd -P -- "$SECRETS_DIR"
+    while [[ "$path" == */* ]]; do
+        component="${path%%/*}"
+        path="${path#*/}"
+        if [[ -z "$component" || "$component" == "." ]]; then
+            continue
+        fi
+        if [[ -L "./$component" ]]; then
+            printf 'Error: invalid deletion path: %s\n' "$name" >&2
+            return 1
+        fi
+        if [[ ! -d "./$component" ]]; then
+            echo "Error: ${name} not found" >&2
+            return 1
+        fi
+        cd -P -- "./$component"
+    done
+
+    local target="./$path"
+    if [[ "$path" == "." ]]; then
+        printf 'Error: invalid deletion path: %s\n' "$name" >&2
+        return 1
+    fi
+    if [[ "$directory_only" == false && -L "$target.age" ]]; then
+        printf 'Error: invalid deletion path: %s\n' "$name" >&2
+        return 1
+    fi
+    if [[ "$directory_only" == false && -f "$target.age" ]]; then
+        rm -- "$target.age"
+        return
+    fi
+    if [[ -L "$target" ]]; then
+        printf 'Error: invalid deletion path: %s\n' "$name" >&2
+        return 1
+    fi
+    if [[ ! -d "$target" ]]; then
         echo "Error: ${name} not found" >&2
         return 1
     fi
 
-    rm "$secret_path"
-}
+    shopt -s dotglob nullglob
+    set -- "$target"/*
+    if (( $# == 0 )); then
+        rmdir -- "$target"
+        return
+    fi
+
+    printf 'Delete "%s" and all its contents? [y/N] ' "$name" >&2
+    if ! IFS= read -r answer || [[ "$answer" != y && "$answer" != Y ]]; then
+        return 0
+    fi
+    rm -r -- "$target"
+)
 
 usage() {
     echo "Usage: pass [show|insert|list|ls|rm|remove|delete|help] [name]"

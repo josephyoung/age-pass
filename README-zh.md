@@ -23,7 +23,7 @@ cd age-pass
 ## 用法
 
 ```
-pass [show|insert|list|rm|delete|help] [name]
+pass [show|insert|list|rm|remove|delete|help] [name]
 ```
 
 ```bash
@@ -31,9 +31,12 @@ pass insert github/token    # 静默输入密码
 pass show github/token      # 解密输出
 pass list                   # 树形列出所有条目
 pass rm github/token        # 删除
+pass rm work/api-keys/      # 删除嵌套分类
 pass delete github/token    # 同上
 pass help                   # 帮助
 ```
+
+`rm`、`remove` 和 `delete` 接受密码库内的相对路径，支持任意深度。密码条目和空分类直接删除。分类有内容时，输入 `y` 或 `Y` 才会删除分类及其全部内容。直接回车或输入 `n`、`N` 会取消。同一条路径既有密码条目又有分类时，优先选择密码条目。要明确选择分类，在路径末尾加 `/`。
 
 ## 自定义存储目录
 
