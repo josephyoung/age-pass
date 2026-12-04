@@ -1,7 +1,5 @@
 # age-pass
 
-**Version: 1.2.0**
-
 A password manager using [age](https://github.com/FiloSottile/age) encryption, compatible with a subset of [pass](https://www.passwordstore.org/) commands. Built for Termux on Android — no GPG agent needed.
 
 Why not the original `pass`? GPG requires `gpg-agent`, which relies on Unix sockets and process forking — both problematic under Android's process isolation and `proot` environment in Termux. `age` has no agent, no daemons, just file-based key pairs.
@@ -110,4 +108,4 @@ MIT
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for version history.
+See the [Git tags](https://github.com/josephyoung/age-pass/tags) for released versions and [CHANGELOG.md](CHANGELOG.md) for changes in each version.
