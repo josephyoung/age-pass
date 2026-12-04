@@ -40,6 +40,8 @@ pass help                   # show usage
 
 ## Migration from GPG pass
 
+See the [installation and migration guide for agents](docs/agent-guide.md) for setup, migration previews, and verification.
+
 Copy all passwords from your existing GPG-based `pass` to age-pass:
 
 ```bash
