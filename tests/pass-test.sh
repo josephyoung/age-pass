@@ -201,6 +201,73 @@ begin_test "rm deletes entry"
     pass_test
 end_test
 
+begin_test "remove deletes an empty category without confirmation"
+    mkdir -p "$SECRETS_DIR/api-kyes"
+    run_pass remove api-kyes </dev/null
+    assert_exit_code 0
+    [[ -z "$PASS_STDERR" && ! -e "$SECRETS_DIR/api-kyes" ]]
+    assert_dir_exists "$SECRETS_DIR"
+    pass_test
+end_test
+
+begin_test "rm preserves a nonempty category without explicit confirmation"
+    mkdir -p "$SECRETS_DIR/work/api-kyes/child"
+    touch "$SECRETS_DIR/work/api-kyes/.token.age"
+    for answer in n N "" yes; do
+        run_pass rm work/api-kyes <<< "$answer"
+        assert_exit_code 0
+        assert_stderr_contains 'Delete "work/api-kyes" and all its contents? [y/N]'
+        assert_dir_exists "$SECRETS_DIR/work/api-kyes/child"
+        assert_file_exists "$SECRETS_DIR/work/api-kyes/.token.age"
+    done
+    run_pass rm work/api-kyes </dev/null
+    assert_exit_code 0
+    assert_stderr_contains '[y/N]'
+    assert_dir_exists "$SECRETS_DIR/work/api-kyes/child"
+    assert_file_exists "$SECRETS_DIR/work/api-kyes/.token.age"
+    pass_test
+end_test
+
+begin_test "delete removes a confirmed nested category and preserves siblings"
+    mkdir -p "$SECRETS_DIR/work/api-kyes/child"
+    touch "$SECRETS_DIR/work/api-kyes/child/token.age" "$SECRETS_DIR/work/keep.age"
+    run_pass delete work/api-kyes <<< Y
+    assert_exit_code 0
+    assert_stderr_contains '[y/N]'
+    [[ ! -e "$SECRETS_DIR/work/api-kyes" ]]
+    assert_file_exists "$SECRETS_DIR/work/keep.age"
+    pass_test
+end_test
+
+begin_test "trailing slash selects a category with a matching entry"
+    mkdir -p "$SECRETS_DIR/work/api-kyes"
+    touch "$SECRETS_DIR/work/api-kyes.age" "$SECRETS_DIR/work/api-kyes/token.age"
+    run_pass rm work/api-kyes </dev/null
+    assert_exit_code 0
+    assert_file_not_exists "$SECRETS_DIR/work/api-kyes.age"
+    assert_file_exists "$SECRETS_DIR/work/api-kyes/token.age"
+    touch "$SECRETS_DIR/work/api-kyes.age"
+    run_pass rm work/api-kyes/ <<< y
+    assert_exit_code 0
+    [[ ! -e "$SECRETS_DIR/work/api-kyes" ]]
+    assert_file_exists "$SECRETS_DIR/work/api-kyes.age"
+    pass_test
+end_test
+
+begin_test "rm rejects the store root, traversal, and symlink targets"
+    mkdir -p "$SECRETS_DIR" "$AGE_DIR/outside/category"
+    touch "$AGE_DIR/outside/category/token.age"
+    ln -s "$AGE_DIR/outside" "$SECRETS_DIR/link"
+    ln -s "$AGE_DIR/outside/category/token.age" "$SECRETS_DIR/token.age"
+    for target in . ./ / ../outside/category /outside/category link link/category token; do
+        run_pass rm "$target" <<< y
+        assert_exit_code 1
+    done
+    assert_file_exists "$AGE_DIR/outside/category/token.age"
+    [[ -L "$SECRETS_DIR/link" && -L "$SECRETS_DIR/token.age" ]]
+    pass_test
+end_test
+
 # --- RED→GREEN #5: missing args error handling ---
 
 begin_test "show with no args prints usage and exits non-zero"

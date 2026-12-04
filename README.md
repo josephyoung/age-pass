@@ -23,7 +23,7 @@ Requires `age` and `tree`. `install.sh` installs them via `pkg` if missing (Term
 ## Usage
 
 ```
-pass [show|insert|list|rm|delete|help] [name]
+pass [show|insert|list|rm|remove|delete|help] [name]
 ```
 
 ```bash
@@ -31,9 +31,12 @@ pass insert github/token    # silent password input
 pass show github/token      # decrypt and print
 pass list                   # tree view
 pass rm github/token        # delete
+pass rm work/api-keys/      # delete a nested category
 pass delete github/token    # alias for rm
 pass help                   # show usage
 ```
+
+`rm`, `remove`, and `delete` take a path relative to the password store and support any depth. Password entries and empty categories are deleted immediately. For a category with contents, enter `y` or `Y` to delete it and everything inside. Press Enter or type `n` or `N` to cancel. If an entry and a category share a path, the entry takes precedence. Add a trailing `/` to select the category.
 
 ## Migration from GPG pass
 
