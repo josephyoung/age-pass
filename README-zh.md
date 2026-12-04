@@ -1,6 +1,6 @@
 # age-pass
 
-**版本: 1.0.0**
+**版本: 1.2.0**
 
 用 [age](https://github.com/FiloSottile/age) 加密的密码管理器，兼容 [pass](https://www.passwordstore.org/) 的部分命令。专为 Termux on Android 打造，无需 GPG agent。
 

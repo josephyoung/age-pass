@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.2.0] - 2026-12-04
+
+### Added
+
+- `pass rm`, `pass remove`, and `pass delete` can remove categories at any depth. Deleting a nonempty category requires confirmation.
+- An installation and GPG migration guide for agents, linked from both READMEs.
+
 ## [1.1.0] - 2026-05-30
 
 ### Added

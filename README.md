@@ -1,6 +1,6 @@
 # age-pass
 
-**Version: 1.1.0**
+**Version: 1.2.0**
 
 A password manager using [age](https://github.com/FiloSottile/age) encryption, compatible with a subset of [pass](https://www.passwordstore.org/) commands. Built for Termux on Android — no GPG agent needed.
 
