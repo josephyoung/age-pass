@@ -40,6 +40,11 @@ alwaysApply: true
 - Update `CHANGELOG.md` in the same change. Summarize the impact under `## [Unreleased]` using the applicable Keep a Changelog category. When releasing, put those entries under `## [<version>] - YYYY-MM-DD` using the release date.
 - When tagging a release, use `v<version>` and verify that it matches `VERSION` in the tagged commit.
 
+# Documentation
+
+- When CLI commands, options, or user-facing behavior change, update `README.md` and `README-zh.md` together and keep their examples aligned.
+- When installation, migration, or verification steps change, update `docs/agent-guide.md` in the same change. Verify affected examples against the current scripts and CLI output.
+
 # Commands
 
 ```bash

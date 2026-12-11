@@ -21,7 +21,7 @@ Requires `age` and `tree`. `install.sh` installs them via `pkg` if missing (Term
 ## Usage
 
 ```
-pass [show|insert|list|rm|remove|delete|upgrade-key|version|--version|help] [name]
+pass [show|insert|list|ls|rm|remove|delete|upgrade-key|version|--version|help] [name]
 ```
 
 ```bash

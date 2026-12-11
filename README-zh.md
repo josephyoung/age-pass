@@ -21,7 +21,7 @@ cd age-pass
 ## 用法
 
 ```
-pass [show|insert|list|rm|remove|delete|upgrade-key|version|--version|help] [name]
+pass [show|insert|list|ls|rm|remove|delete|upgrade-key|version|--version|help] [name]
 ```
 
 ```bash

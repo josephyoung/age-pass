@@ -20,16 +20,16 @@ Password store: /Users/example/.age
 Make sure /Users/example/bin is in your PATH.
 ```
 
-Read `bin=` from the selected store's `install-info.txt` as data. A missing file does not rule out a manual installation. Check `type -a pass`, `$HOME/bin/pass`, or `$HOME/.local/bin/pass` for candidates and verify the executable's help.
+Read `bin=` from the selected store's `install-info.txt` as data. A missing file does not rule out a manual installation. Check `type -a pass`, `$HOME/bin/pass`, or `$HOME/.local/bin/pass` for candidates and verify the executable's version output.
 
 ```bash
 export PASS_AGE_DIR="$HOME/.age"                   # use the selected store path
 age_bin=$(sed -n 's/^bin=//p' "$PASS_AGE_DIR/install-info.txt")
 age_pass="$age_bin/pass"
-test -n "$age_bin" && test -x "$age_pass" && "$age_pass" help
+test -n "$age_bin" && test -x "$age_pass" && "$age_pass" --version
 ```
 
-Expect `Usage: pass [show|insert|list|ls|rm|remove|delete|upgrade-key|help] [name]`. To make age-pass the interactive shell default, add `export PATH="$age_bin:$PATH"` to your current shell and the equivalent line with the actual directory to your shell startup file. Use absolute executable paths for migration so both versions remain addressable.
+Expect `age-pass <version>`. Run `"$age_pass" help` for the available commands. To make age-pass the interactive shell default, add `export PATH="$age_bin:$PATH"` to your current shell and the equivalent line with the actual directory to your shell startup file. Use absolute executable paths for migration so both versions remain addressable.
 
 ## 2. Identify the GPG source and preview
 
