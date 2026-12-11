@@ -21,7 +21,7 @@ Requires `age` and `tree`. `install.sh` installs them via `pkg` if missing (Term
 ## Usage
 
 ```
-pass [show|insert|list|rm|remove|delete|help] [name]
+pass [show|insert|list|rm|remove|delete|upgrade-key|help] [name]
 ```
 
 ```bash
@@ -35,6 +35,12 @@ pass help                   # show usage
 ```
 
 `rm`, `remove`, and `delete` take a path relative to the password store and support any depth. Password entries and empty categories are deleted immediately. For a category with contents, enter `y` or `Y` to delete it and everything inside. Press Enter or type `n` or `N` to cancel. If an entry and a category share a path, the entry takes precedence. Add a trailing `/` to select the category.
+
+## Upgrade an existing store to post-quantum encryption
+
+Run `pass upgrade-key` with age and age-keygen 1.3 or newer. The prompt shows the selected store and the number of entries. Enter `y` or `Y` to generate a hybrid ML-KEM-768 + X25519 key and re-encrypt every entry. Press Enter or type `n` to cancel.
+
+The command verifies every entry before switching keys. After an interruption, the next `pass` command that accesses the store recovers it before proceeding. Pause writes from other tools during the upgrade. Older age versions cannot read the upgraded entries, and existing copies of the old ciphertext still use their original encryption.
 
 ## Migration from GPG pass
 

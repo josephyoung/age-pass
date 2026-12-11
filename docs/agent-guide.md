@@ -29,7 +29,7 @@ age_pass="$age_bin/pass"
 test -n "$age_bin" && test -x "$age_pass" && "$age_pass" help
 ```
 
-Expect `Usage: pass [show|insert|list|ls|rm|remove|delete|help] [name]`. To make age-pass the interactive shell default, add `export PATH="$age_bin:$PATH"` to your current shell and the equivalent line with the actual directory to your shell startup file. Use absolute executable paths for migration so both versions remain addressable.
+Expect `Usage: pass [show|insert|list|ls|rm|remove|delete|upgrade-key|help] [name]`. To make age-pass the interactive shell default, add `export PATH="$age_bin:$PATH"` to your current shell and the equivalent line with the actual directory to your shell startup file. Use absolute executable paths for migration so both versions remain addressable.
 
 ## 2. Identify the GPG source and preview
 

@@ -2,8 +2,176 @@
 set -euo pipefail
 
 AGE_DIR="${PASS_AGE_DIR:-$HOME/.age}"
+[[ "$AGE_DIR" == /* ]] || AGE_DIR="$PWD/$AGE_DIR"
 KEY_FILE="${AGE_DIR}/keys.txt"
 SECRETS_DIR="${AGE_DIR}/secrets"
+REKEY_STAGE="${AGE_DIR}/.pass-rekey"
+REKEY_FINISHED="${AGE_DIR}/.pass-rekey-finished"
+
+lock_store() {
+    # The store directory remains in place throughout a rekey.
+    exec 9<"$AGE_DIR"
+    if [[ "$OSTYPE" == darwin* ]]; then
+        lockf -s -t 0 9 && return
+    else
+        flock -n 9 && return
+    fi
+    echo "Error: cannot lock the password store (another pass command may be running)" >&2
+    return 1
+}
+
+check_rekey_directory() {
+    local dir="$1"
+    if [[ ! -d "$dir" || -L "$dir" ]]; then
+        printf 'Error: invalid key upgrade directory: %q\n' "$dir" >&2
+        return 1
+    fi
+    if [[ ! -d "$dir/.transaction" || -L "$dir/.transaction" ]]; then
+        # An interruption can leave an empty directory before or after the marker.
+        if ! rmdir -- "$dir" 2>/dev/null; then
+            printf 'Error: unrecognized key upgrade directory: %q\n' "$dir" >&2
+            return 1
+        fi
+    fi
+}
+
+cleanup_finished_rekey() {
+    [[ -e "$REKEY_FINISHED" || -L "$REKEY_FINISHED" ]] || return 0
+    check_rekey_directory "$REKEY_FINISHED" || return 1
+    [[ -d "$REKEY_FINISHED" ]] || return 0
+    find "$REKEY_FINISHED" -mindepth 1 -maxdepth 1 ! -name .transaction \
+        -exec rm -rf -- {} + || return 1
+    rmdir -- "$REKEY_FINISHED/.transaction" "$REKEY_FINISHED"
+}
+
+recover_rekey() {
+    cleanup_finished_rekey || return 1
+    [[ -e "$REKEY_STAGE" || -L "$REKEY_STAGE" ]] || return 0
+    check_rekey_directory "$REKEY_STAGE" || return 1
+    [[ -d "$REKEY_STAGE" ]] || return 0
+
+    # A backup exists only for an item whose switch had started.
+    if [[ -d "$REKEY_STAGE/old-secrets" ]]; then
+        rm -rf -- "$SECRETS_DIR" || return 1
+        mv -- "$REKEY_STAGE/old-secrets" "$SECRETS_DIR" || return 1
+    fi
+    if [[ -f "$REKEY_STAGE/old-key" ]]; then
+        mv -- "$REKEY_STAGE/old-key" "$KEY_FILE" || return 1
+    fi
+    mv -- "$REKEY_STAGE" "$REKEY_FINISHED" || return 1
+    cleanup_finished_rekey
+}
+
+require_pq_age() {
+    local program version
+    for program in age age-keygen; do
+        if ! version=$("$program" --version 2>/dev/null) ||
+            [[ ! "$version" =~ ^v?([0-9]+)\.([0-9]+)\. ]] ||
+            (( 10#${BASH_REMATCH[1]} < 1 ||
+                (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} < 3) )); then
+            echo "Error: upgrade-key requires age and age-keygen version 1.3 or later" >&2
+            return 1
+        fi
+    done
+}
+
+verify_rekey_entry() {
+    local old_file="$1" new_file="$2"
+    local old_ok="$REKEY_STAGE/old.ok" new_ok="$REKEY_STAGE/new.ok"
+    rm -f -- "$old_ok" "$new_ok" || return 1
+
+    # cmp checks the bytes. Each producer marks success before closing its pipe.
+    cmp -s \
+        <(age -d -i "$KEY_FILE" "$old_file" 2>/dev/null && : > "$old_ok") \
+        <(age -d -i "$REKEY_STAGE/new-key" "$new_file" 2>/dev/null && : > "$new_ok") &&
+        [[ -f "$old_ok" && -f "$new_ok" ]]
+}
+
+cmd_upgrade_key() (
+    if [[ $# -ne 0 ]]; then
+        usage >&2
+        return 1
+    fi
+    if [[ ! -f "$KEY_FILE" || -L "$KEY_FILE" ]]; then
+        echo "Error: upgrade-key requires an existing, regular keys.txt file" >&2
+        return 1
+    fi
+    require_pq_age
+    if ! age-keygen -y "$KEY_FILE" >/dev/null 2>&1; then
+        echo "Error: cannot read the existing age identity" >&2
+        return 1
+    fi
+
+    umask 077
+    mkdir "$REKEY_STAGE"
+    trap 'recover_rekey || { echo "Error: password store recovery incomplete" >&2; exit 1; }' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    mkdir "$REKEY_STAGE/.transaction"
+
+    local entries="$REKEY_STAGE/entries" devices="$REKEY_STAGE/devices"
+    local old_file new_file count=0 answer recipient store_device entry_devices
+    local -a stat_device=(stat -L -c %d)
+    if [[ "$OSTYPE" == darwin* ]]; then
+        stat_device=(stat -L -f %d)
+    fi
+    store_device=$("${stat_device[@]}" "$AGE_DIR")
+    "${stat_device[@]}" "$KEY_FILE" > "$devices"
+    : > "$entries"
+    if [[ -e "$SECRETS_DIR" || -L "$SECRETS_DIR" ]]; then
+        find "$SECRETS_DIR" -xdev ! -type d ! -type f -print0 > "$REKEY_STAGE/unsupported"
+        if [[ ! -d "$SECRETS_DIR" || -s "$REKEY_STAGE/unsupported" ]]; then
+            echo "Error: upgrade-key requires a store containing only regular files and directories" >&2
+            return 1
+        fi
+        find "$SECRETS_DIR" -xdev -exec "${stat_device[@]}" {} + >> "$devices"
+        find "$SECRETS_DIR" -xdev -type f -name '*.age' -print0 > "$entries"
+    fi
+    entry_devices=$(sort -u "$devices")
+    if [[ "$entry_devices" != "$store_device" ]]; then
+        echo "Error: upgrade-key requires the key and entries on the same filesystem as the store" >&2
+        return 1
+    fi
+    while IFS= read -r -d '' old_file; do
+        count=$((count + 1))
+    done < "$entries"
+    printf 'Upgrade to a post-quantum key and re-encrypt %d entries in %q? [y/N] ' "$count" "$AGE_DIR" >&2
+    if ! IFS= read -r answer || [[ "$answer" != y && "$answer" != Y ]]; then
+        return 0
+    fi
+
+    if ! age-keygen -pq -o "$REKEY_STAGE/new-key" >/dev/null 2>&1 ||
+        ! recipient=$(age-keygen -y "$REKEY_STAGE/new-key" 2>/dev/null) ||
+        [[ "$recipient" != age1pq1* || "$recipient" == *$'\n'* ]]; then
+        echo "Error: could not generate a post-quantum age identity" >&2
+        return 1
+    fi
+    chmod 600 "$REKEY_STAGE/new-key"
+    if [[ -d "$SECRETS_DIR" ]]; then
+        cp -pRP "$SECRETS_DIR" "$REKEY_STAGE/new-secrets"
+    fi
+    while IFS= read -r -d '' old_file; do
+        new_file="$REKEY_STAGE/new-secrets/${old_file#"$SECRETS_DIR"/}"
+        if ! { age -d -i "$KEY_FILE" "$old_file" |
+            age -r "$recipient" -o "$new_file"; } 2>/dev/null ||
+            ! verify_rekey_entry "$old_file" "$new_file"; then
+            printf 'Error: could not re-encrypt and verify %q\n' "${old_file#"$SECRETS_DIR"/}" >&2
+            return 1
+        fi
+    done < "$entries"
+
+    if [[ -d "$SECRETS_DIR" ]]; then
+        mv -- "$SECRETS_DIR" "$REKEY_STAGE/old-secrets"
+        mv -- "$REKEY_STAGE/new-secrets" "$SECRETS_DIR"
+    fi
+    mv -- "$KEY_FILE" "$REKEY_STAGE/old-key"
+    mv -- "$REKEY_STAGE/new-key" "$KEY_FILE"
+    # This rename commits the switch. Recovery now only removes the old copy.
+    mv -- "$REKEY_STAGE" "$REKEY_FINISHED"
+    recover_rekey
+    printf 'Upgraded to a post-quantum age key and re-encrypted %d entries.\n' "$count"
+)
 
 cmd_insert() {
     local name="$1"
@@ -15,7 +183,6 @@ cmd_insert() {
 
     # Auto-generate keypair if not exists
     if [[ ! -f "$KEY_FILE" ]]; then
-        mkdir -p "$AGE_DIR"
         age-keygen -o "$KEY_FILE" 2>/dev/null
         chmod 600 "$KEY_FILE"
     fi
@@ -143,10 +310,23 @@ cmd_rm() (
 )
 
 usage() {
-    echo "Usage: pass [show|insert|list|ls|rm|remove|delete|help] [name]"
+    echo "Usage: pass [show|insert|list|ls|rm|remove|delete|upgrade-key|help] [name]"
+    echo "  upgrade-key   Upgrade to a post-quantum key and re-encrypt the store"
 }
 
 # --- Main ---
+
+if [[ "${1:-}" == insert && -n "${2:-}" ]]; then
+    (umask 077; mkdir -p "$AGE_DIR")
+fi
+case "${1:-}" in
+    insert|show|list|ls|rm|remove|delete|upgrade-key|"")
+        if [[ -d "$AGE_DIR" ]]; then
+            lock_store
+            recover_rekey
+        fi
+        ;;
+esac
 
 case "${1:-}" in
     insert)
@@ -160,6 +340,10 @@ case "${1:-}" in
         ;;
     rm|remove|delete)
         cmd_rm "${2:-}"
+        ;;
+    upgrade-key)
+        shift
+        cmd_upgrade_key "$@"
         ;;
     help)
         usage

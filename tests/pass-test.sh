@@ -16,6 +16,7 @@ PASS_STDERR=""
 setup() {
     TEST_HOME="$(mktemp -d)"
     export HOME="$TEST_HOME"
+    unset PASS_AGE_DIR
     export AGE_DIR="$HOME/.age"
     export SECRETS_DIR="$AGE_DIR/secrets"
     export KEY_FILE="$AGE_DIR/keys.txt"
@@ -23,6 +24,17 @@ setup() {
 
 teardown() {
     rm -rf "$TEST_HOME"
+}
+
+setup_classic_store() {
+    mkdir -p "$SECRETS_DIR/team/empty"
+    age-keygen -pq=false -o "$KEY_FILE" 2>/dev/null
+    local recipient
+    recipient=$(age-keygen -y "$KEY_FILE")
+    printf '%s\n' 'original value' |
+        age -r "$recipient" -o "$SECRETS_DIR/team/token.age" 2>/dev/null
+    cp "$KEY_FILE" "$TEST_HOME/old-key"
+    cp "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
 }
 
 run_pass() {
@@ -268,6 +280,170 @@ begin_test "rm rejects the store root, traversal, and symlink targets"
     pass_test
 end_test
 
+begin_test "rekey migrates nested entries without changing their bytes"
+    setup_classic_store
+    printf ' leading space \n\000binary\377\n\n' > "$TEST_HOME/expected"
+    binary_path=$'team/.binary\nentry'
+    age -r "$(age-keygen -y "$KEY_FILE")" -o "$SECRETS_DIR/$binary_path.age" \
+        < "$TEST_HOME/expected" 2>/dev/null
+    run_pass upgrade-key <<< Y
+    assert_exit_code 0
+    assert_stderr_contains 'Upgrade to a post-quantum key and re-encrypt 2 entries'
+    assert_stdout_contains 're-encrypted 2 entries'
+    [[ "$(age-keygen -y "$KEY_FILE")" == age1pq1* ]]
+    [[ ! -e "$AGE_DIR/.pass-rekey" && ! -e "$AGE_DIR/.pass-rekey-finished" ]]
+    assert_dir_exists "$SECRETS_DIR/team/empty"
+    bash "$PASS_SCRIPT" show "$binary_path" | cmp -s - "$TEST_HOME/expected"
+    run_pass show team/token
+    assert_exit_code 0
+    assert_stdout_equals 'original value'
+    LC_ALL=C grep -a -m 1 -q '^-> mlkem768x25519 ' "$SECRETS_DIR/team/token.age"
+    run_pass insert team/new <<< 'new value'
+    assert_exit_code 0
+    LC_ALL=C grep -a -m 1 -q '^-> mlkem768x25519 ' "$SECRETS_DIR/team/new.age"
+    run_pass show team/new
+    assert_exit_code 0
+    assert_stdout_equals 'new value'
+    pass_test
+end_test
+
+begin_test "cancelled rekey keeps the original key and ciphertext"
+    setup_classic_store
+    run_pass upgrade-key <<< n
+    assert_exit_code 0
+    assert_stderr_contains '[y/N]'
+    run_pass upgrade-key </dev/null
+    assert_exit_code 0
+    cmp -s "$KEY_FILE" "$TEST_HOME/old-key"
+    cmp -s "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
+    [[ ! -e "$AGE_DIR/.pass-rekey" ]]
+    pass_test
+end_test
+
+begin_test "rekey rejects age tools older than 1.3"
+    setup_classic_store
+    mkdir "$TEST_HOME/bin"
+    printf '%s\n' '#!/bin/sh' 'printf "%s\n" v1.2.1' > "$TEST_HOME/bin/age"
+    chmod +x "$TEST_HOME/bin/age"
+    PATH="$TEST_HOME/bin:$PATH" run_pass upgrade-key <<< y
+    assert_exit_code 1
+    assert_stderr_contains '1.3 or later'
+    cmp -s "$KEY_FILE" "$TEST_HOME/old-key"
+    cmp -s "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
+    pass_test
+end_test
+
+begin_test "an unreadable ciphertext aborts rekey before the switch"
+    setup_classic_store
+    printf '%s\n' 'not an age file' > "$SECRETS_DIR/team/damaged.age"
+    run_pass upgrade-key <<< y
+    assert_exit_code 1
+    assert_stderr_contains 'could not re-encrypt and verify'
+    cmp -s "$KEY_FILE" "$TEST_HOME/old-key"
+    cmp -s "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
+    assert_file_exists "$SECRETS_DIR/team/damaged.age"
+    [[ ! -e "$AGE_DIR/.pass-rekey" ]]
+    pass_test
+end_test
+
+begin_test "an encryption write failure preserves the old store"
+    setup_classic_store
+    mkdir "$TEST_HOME/bin"
+    cat > "$TEST_HOME/bin/age" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == -r && "$*" == *'/.pass-rekey/new-secrets/'* ]]; then
+    exit 1
+fi
+exec "$TEST_REAL_AGE" "$@"
+EOF
+    chmod +x "$TEST_HOME/bin/age"
+    TEST_REAL_AGE="$(command -v age)" PATH="$TEST_HOME/bin:$PATH" run_pass upgrade-key <<< y
+    assert_exit_code 1
+    assert_stderr_contains 'could not re-encrypt and verify'
+    cmp -s "$KEY_FILE" "$TEST_HOME/old-key"
+    cmp -s "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
+    [[ ! -e "$AGE_DIR/.pass-rekey" ]]
+    pass_test
+end_test
+
+begin_test "rekey rejects a verification read that emits bytes and then fails"
+    setup_classic_store
+    mkdir "$TEST_HOME/bin"
+    cat > "$TEST_HOME/bin/age" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == -d && "$3" == */.pass-rekey/new-key ]]; then
+    "$TEST_REAL_AGE" "$@"
+    exit 1
+fi
+exec "$TEST_REAL_AGE" "$@"
+EOF
+    chmod +x "$TEST_HOME/bin/age"
+    TEST_REAL_AGE="$(command -v age)" PATH="$TEST_HOME/bin:$PATH" run_pass upgrade-key <<< y
+    assert_exit_code 1
+    assert_stderr_contains 'could not re-encrypt and verify'
+    cmp -s "$KEY_FILE" "$TEST_HOME/old-key"
+    cmp -s "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
+    pass_test
+end_test
+
+begin_test "the next command recovers a rekey killed before or after commit"
+    setup_classic_store
+    mkdir "$TEST_HOME/bin"
+    cat > "$TEST_HOME/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+"$TEST_REAL_MV" "$@"
+if [[ "$2" == "$TEST_STOP_AFTER" ]]; then
+    kill -KILL "$PPID"
+fi
+EOF
+    chmod +x "$TEST_HOME/bin/mv"
+    TEST_STOP_AFTER="$AGE_DIR/.pass-rekey/new-key" TEST_REAL_MV="$(command -v mv)" \
+        PATH="$TEST_HOME/bin:$PATH" run_pass upgrade-key <<< y
+    assert_exit_code 137
+    assert_dir_exists "$AGE_DIR/.pass-rekey/old-secrets"
+    run_pass show team/token
+    assert_exit_code 0
+    assert_stdout_equals 'original value'
+    cmp -s "$KEY_FILE" "$TEST_HOME/old-key"
+    cmp -s "$SECRETS_DIR/team/token.age" "$TEST_HOME/old-ciphertext"
+    [[ ! -e "$AGE_DIR/.pass-rekey" && ! -e "$AGE_DIR/.pass-rekey-finished" ]]
+
+    TEST_STOP_AFTER="$AGE_DIR/.pass-rekey" TEST_REAL_MV="$(command -v mv)" \
+        PATH="$TEST_HOME/bin:$PATH" run_pass upgrade-key <<< y
+    assert_exit_code 137
+    assert_dir_exists "$AGE_DIR/.pass-rekey-finished"
+    run_pass show team/token
+    assert_exit_code 0
+    assert_stdout_equals 'original value'
+    [[ "$(age-keygen -y "$KEY_FILE")" == age1pq1* && ! -e "$AGE_DIR/.pass-rekey-finished" ]]
+    pass_test
+end_test
+
+begin_test "rekey blocks other pass commands until it releases the store"
+    setup_classic_store
+    mkfifo "$TEST_HOME/confirmation"
+    exec 8<>"$TEST_HOME/confirmation"
+    bash "$PASS_SCRIPT" upgrade-key <&8 >"$TEST_HOME/rekey.out" 2>"$TEST_HOME/rekey.err" &
+    rekey_pid=$!
+    for attempt in {1..100}; do
+        if grep -Fq '[y/N]' "$TEST_HOME/rekey.err"; then
+            break
+        fi
+        sleep 0.05
+    done
+    run_pass show team/token
+    printf 'n\n' >&8
+    exec 8>&-
+    wait "$rekey_pid"
+    assert_exit_code 1
+    assert_stderr_contains 'cannot lock the password store'
+    run_pass show team/token
+    assert_exit_code 0
+    assert_stdout_equals 'original value'
+    pass_test
+end_test
+
 # --- RED→GREEN #5: missing args error handling ---
 
 begin_test "show with no args prints usage and exits non-zero"
@@ -311,6 +487,7 @@ begin_test "help prints usage and exits zero"
     run_pass help
     assert_exit_code 0
     assert_stdout_contains "Usage"
+    assert_stdout_contains "Upgrade to a post-quantum key and re-encrypt the store"
     pass_test
 end_test
 
