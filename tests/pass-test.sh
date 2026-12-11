@@ -488,6 +488,20 @@ begin_test "help prints usage and exits zero"
     assert_exit_code 0
     assert_stdout_contains "Usage"
     assert_stdout_contains "Upgrade to a post-quantum key and re-encrypt the store"
+    assert_stdout_contains "version, --version"
+    pass_test
+end_test
+
+begin_test "both version commands print the age-pass version without a store"
+    for version_arg in version --version; do
+        run_pass "$version_arg"
+        assert_exit_code 0
+        assert_stdout_equals "age-pass 1.3.0"
+    done
+    if [[ -e "$AGE_DIR" ]]; then
+        echo "  FAIL: version command created a password store"
+        exit 1
+    fi
     pass_test
 end_test
 

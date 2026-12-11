@@ -21,7 +21,7 @@ cd age-pass
 ## 用法
 
 ```
-pass [show|insert|list|rm|remove|delete|upgrade-key|help] [name]
+pass [show|insert|list|rm|remove|delete|upgrade-key|version|--version|help] [name]
 ```
 
 ```bash
@@ -31,6 +31,8 @@ pass list                   # 树形列出所有条目
 pass rm github/token        # 删除
 pass rm work/api-keys/      # 删除嵌套分类
 pass delete github/token    # 同上
+pass version                # 查看 age-pass 版本
+pass --version              # 等同于 pass version
 pass help                   # 帮助
 ```
 

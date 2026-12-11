@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+VERSION="1.3.0"
 AGE_DIR="${PASS_AGE_DIR:-$HOME/.age}"
 [[ "$AGE_DIR" == /* ]] || AGE_DIR="$PWD/$AGE_DIR"
 KEY_FILE="${AGE_DIR}/keys.txt"
@@ -310,8 +311,9 @@ cmd_rm() (
 )
 
 usage() {
-    echo "Usage: pass [show|insert|list|ls|rm|remove|delete|upgrade-key|help] [name]"
+    echo "Usage: pass [show|insert|list|ls|rm|remove|delete|upgrade-key|version|--version|help] [name]"
     echo "  upgrade-key   Upgrade to a post-quantum key and re-encrypt the store"
+    echo "  version, --version   Show the age-pass version"
 }
 
 # --- Main ---
@@ -344,6 +346,9 @@ case "${1:-}" in
     upgrade-key)
         shift
         cmd_upgrade_key "$@"
+        ;;
+    version|--version)
+        printf 'age-pass %s\n' "$VERSION"
         ;;
     help)
         usage

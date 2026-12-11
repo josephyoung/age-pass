@@ -21,7 +21,7 @@ Requires `age` and `tree`. `install.sh` installs them via `pkg` if missing (Term
 ## Usage
 
 ```
-pass [show|insert|list|rm|remove|delete|upgrade-key|help] [name]
+pass [show|insert|list|rm|remove|delete|upgrade-key|version|--version|help] [name]
 ```
 
 ```bash
@@ -31,6 +31,8 @@ pass list                   # tree view
 pass rm github/token        # delete
 pass rm work/api-keys/      # delete a nested category
 pass delete github/token    # alias for rm
+pass version                # show the age-pass version
+pass --version              # same as pass version
 pass help                   # show usage
 ```
 
