@@ -37,6 +37,7 @@ alwaysApply: true
 
 - For every code change, bump `VERSION` in `src/pass` in the same change. Use the version requested by the user when specified. Otherwise, use Semantic Versioning (patch for fixes and internal changes, minor for backward-compatible features, major for breaking changes).
 - Update the expected version in `tests/pass-test.sh` and verify that `pass version` and `pass --version` both print `age-pass <version>`.
+- Update `CHANGELOG.md` in the same change. Summarize the impact under `## [Unreleased]` using the applicable Keep a Changelog category. When releasing, put those entries under `## [<version>] - YYYY-MM-DD` using the release date.
 - When tagging a release, use `v<version>` and verify that it matches `VERSION` in the tagged commit.
 
 # Commands
