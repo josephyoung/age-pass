@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.0] - 2026-12-11
+
+### Added
+
+- `pass upgrade-key` upgrades an existing password store to a hybrid ML-KEM-768 and X25519 key. It requires `age` and `age-keygen` 1.3 or later, confirms the upgrade with the user, and verifies all re-encrypted entries before switching keys. If the upgrade is interrupted, the next command that accesses the store recovers it before proceeding.
+- `pass version` and `pass --version` report the installed age-pass version, even before the password store is initialized.
+
+### Changed
+
+- Both READMEs link to Git tags for released versions and document the new commands. The installation and migration guide includes `upgrade-key` in its usage example.
+
 ## [1.2.0] - 2026-12-04
 
 ### Added
