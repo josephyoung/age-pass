@@ -39,6 +39,7 @@ alwaysApply: true
 - Update the expected version in `tests/pass-test.sh` and verify that `pass version` and `pass --version` both print `age-pass <version>`.
 - Update `CHANGELOG.md` in the same change. Summarize the impact under `## [Unreleased]` using the applicable Keep a Changelog category. When releasing, put those entries under `## [<version>] - YYYY-MM-DD` using the release date.
 - When tagging a release, use `v<version>` and verify that it matches `VERSION` in the tagged commit.
+- When publishing a GitHub Release, use the corresponding `v<version>` Git tag. Use the body of that version's section in `CHANGELOG.md` as the release notes.
 
 # Documentation
 
