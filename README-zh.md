@@ -21,7 +21,7 @@ cd age-pass
 ## 用法
 
 ```
-pass [show|insert|list|rm|remove|delete|help] [name]
+pass [show|insert|list|rm|remove|delete|upgrade-key|help] [name]
 ```
 
 ```bash
@@ -35,6 +35,12 @@ pass help                   # 帮助
 ```
 
 `rm`、`remove` 和 `delete` 接受密码库内的相对路径，支持任意深度。密码条目和空分类直接删除。分类有内容时，输入 `y` 或 `Y` 才会删除分类及其全部内容。直接回车或输入 `n`、`N` 会取消。同一条路径既有密码条目又有分类时，优先选择密码条目。要明确选择分类，在路径末尾加 `/`。
+
+## 将现有密码库升级为抗量子加密
+
+使用 age 和 age-keygen 1.3 或更高版本运行 `pass upgrade-key`。确认提示会显示目标密码库和条目数。输入 `y` 或 `Y` 后生成 ML-KEM-768 + X25519 混合密钥，并重新加密所有条目。直接回车或输入 `n` 会取消。
+
+命令会在切换密钥前逐一验证条目。迁移中断后，下次访问密码库的 `pass` 命令会先恢复再继续。升级期间请暂停其他工具对同一密码库的写入。较旧的 age 无法读取升级后的条目，升级前已存在的密文副本仍使用原加密方式。
 
 ## 从 GPG pass 迁移
 
