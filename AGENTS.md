@@ -9,7 +9,7 @@ alwaysApply: true
 
 # Architecture
 
-- `src/pass` — the main bash script (~80 LOC). Single file, no dependencies beyond `age` and `tree`.
+- `src/pass` — the single-file Bash CLI and source of the age-pass version.
 - `src/pass-migrate` — migration script to copy passwords from original GPG pass to age-pass.
 - `install.sh` — installs pass script + deps. Supports Termux (pkg) and macOS (brew). Saves install path to `~/.age/install-info.txt`.
 - `tests/pass-test.sh` — pure bash test harness for `src/pass`.
@@ -33,6 +33,12 @@ alwaysApply: true
 - Scope optional but used for `pass`, `migrate`, `install`, `tests`
 - Body only when subject isn't self-explanatory
 
+# Versioning
+
+- For every code change, bump `VERSION` in `src/pass` in the same change. Use the version requested by the user when specified. Otherwise, use Semantic Versioning (patch for fixes and internal changes, minor for backward-compatible features, major for breaking changes).
+- Update the expected version in `tests/pass-test.sh` and verify that `pass version` and `pass --version` both print `age-pass <version>`.
+- When tagging a release, use `v<version>` and verify that it matches `VERSION` in the tagged commit.
+
 # Commands
 
 ```bash
@@ -41,6 +47,7 @@ bash src/pass insert <name>      # add a password (reads from stdin)
 bash src/pass show <name>        # decrypt and print
 bash src/pass list               # tree view of secrets
 bash src/pass rm <name>          # delete
+bash src/pass --version         # show the version (alias: version)
 bash src/pass help               # usage
 
 # Migration
